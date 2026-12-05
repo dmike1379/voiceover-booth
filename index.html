@@ -87,7 +87,9 @@ const T=[
 ['KID','This is so unfair.','2 sec'],
 ['DAD','I know.','1.5 sec, sympathetic'],
 ['NARRATOR','Family Bank. Real-world consequences in a safe place: your home, your account. Totally free.','7.5 sec'],
-['FAST','Family Bank is a learning toy, not a real bank. No real money is held. Use first names or nicknames only. Side effects may include children doing dishes unprompted, sudden interest in interest, and the phrase "that’s not fair." Free and open source on GitHub.','15 sec, rattle it off like a drug ad']];
+['FAST','Family Bank is a learning toy, not a real bank. No real money is held. Use first names or nicknames only. Side effects may include children doing dishes unprompted, sudden interest in interest, and the phrase "that’s not fair." Free and open source on GitHub.','about 22 sec, steady and clear: it gets sped up']];
+const SLOW={10:1.5};  /* line 11 is read slower, then sped up to fit */
+const TGT=k=>(W[k][1]-W[k][0])*(SLOW[k]||1);
 const W=[[.8,4.6],[4.6,8.7],[10,13],[13.6,17.6],[18.8,21.4],[21.4,27],[28.2,31],[31.3,33.4],[33.9,35.6],[36.6,44.3],[44.9,59.6]];
 let grp=(()=>{try{return localStorage.getItem('vo-grp')||'mike'}catch(e){return 'mike'}})();
 const G=()=>T.map((t,k)=>k).filter(k=>(T[k][0]==='KID')===(grp==='linnea'));
@@ -100,7 +102,7 @@ function paint(){
   const g=G(); if(i===null||!g.includes(i)) i=g[0]; const pos=g.indexOf(i);
   [...$('tabs').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===grp));
   const [w,l,h]=T[i];
-  $('cur').innerHTML=`<div class="who ${w}">Line ${i+1} &middot; ${pos+1} of ${g.length} &middot; ${w==='FAST'?'FAST VOICE':w}${saved[i]?' &middot; '+saved[i]+' take'+(saved[i]>1?'s':'')+' so far':''}</div><div class="line">${esc(l)}</div><div class="how">${esc(h)}</div><button class="watch" id="watch" type="button">&#9654; Watch this part (${(W[i][1]-W[i][0]).toFixed(1)} s)</button><video id="cvid" src="commercial.mp4" playsinline preload="metadata" hidden style="width:100%;border-radius:10px;margin-top:10px"></video>`;
+  $('cur').innerHTML=`<div class="who ${w}">Line ${i+1} &middot; ${pos+1} of ${g.length} &middot; ${w==='FAST'?'FAST VOICE':w}${saved[i]?' &middot; '+saved[i]+' take'+(saved[i]>1?'s':'')+' so far':''}</div><div class="line">${esc(l)}</div><div class="how">${esc(h)}</div><button class="watch" id="watch" type="button">&#9654; Watch this part (${(W[i][1]-W[i][0]).toFixed(1)} s)</button>${SLOW[i]?`<div class="how" style="color:var(--nar);margin-top:8px">Read at a comfortable pace: you get ${TGT(i).toFixed(0)} s. Claude speeds it up ${SLOW[i]}&times; to fit the ad.</div>`:''}<video id="cvid" src="commercial.mp4" playsinline preload="metadata" hidden style="width:100%;border-radius:10px;margin-top:10px"></video>`;
   $('watch').onclick=()=>{ const v=$('cvid'); v.hidden=false; v.muted=false; v.currentTime=W[i][0]; v.play().catch(()=>{}); const end=W[i][1]; const stop=()=>{ if(v.currentTime>=end){ v.pause(); v.removeEventListener('timeupdate',stop); } }; v.addEventListener('timeupdate',stop); };
   $('count').textContent=`${g.filter(k=>saved[k]).length} of ${g.length} recorded`;
   $('list').innerHTML=g.map(k=>[T[k][0],T[k][1],k]).map(([w,l,k])=>`<li data-k="${k}" class="${k===i?'now':''}"><b>${k+1}</b><span>${esc(l)}</span>${saved[k]?'<em>&#10003; '+saved[k]+' take'+(saved[k]>1?'s':'')+'</em>':''}</li>`).join('');
@@ -127,8 +129,8 @@ async function start(){
     chunks=[]; lens=[]; recLine=i; rec=new MediaRecorder(stream,type?{mimeType:type}:{}); rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
     rec.start();
   }
-  t0=performance.now(); { const rv=$('rvid'), end=W[i][1]; rv.currentTime=W[i][0]; rv.play().catch(()=>{}); rv.ontimeupdate=()=>{ if(rv.currentTime>=end) rv.pause(); }; } state='rec'; paint(); $('msg').textContent='Recording... tap STOP when done.';
-  tick=setInterval(()=>{ const el=(performance.now()-t0)/1000, tgt=W[i][1]-W[i][0], s=el.toFixed(1)+' s'; $('timer').textContent=s; $('rt').textContent='\u25cf REC '+s+'  /  target '+tgt.toFixed(1)+' s'; $('tbar').firstChild.style.width=Math.min(100,el/tgt*100)+'%'; $('tbar').className=el>tgt+0.5?'over':''; level();
+  t0=performance.now(); { const rv=$('rvid'), end=W[i][1]; rv.currentTime=W[i][0]; rv.playbackRate=1/(SLOW[i]||1); rv.play().catch(()=>{}); rv.ontimeupdate=()=>{ if(rv.currentTime>=end) rv.pause(); }; } state='rec'; paint(); $('msg').textContent='Recording... tap STOP when done.';
+  tick=setInterval(()=>{ const el=(performance.now()-t0)/1000, tgt=TGT(i), s=el.toFixed(1)+' s'; $('timer').textContent=s; $('rt').textContent='\u25cf REC '+s+'  /  target '+tgt.toFixed(1)+' s'; $('tbar').firstChild.style.width=Math.min(100,el/tgt*100)+'%'; $('tbar').className=el>tgt+0.5?'over':''; level();
     const ws=$('rline').children, n=ws.length, k=Math.min(n,Math.floor(el/tgt*n));
     for(let j=0;j<n;j++) ws[j].className=j<k?'on':(j===k?'cur':'');
     const c=ws[Math.min(k,n-1)], box=$('rline'); if(c){ const want=c.offsetTop-box.clientHeight*0.35; box.scrollTop+= (Math.max(0,want)-box.scrollTop)*0.25; }
