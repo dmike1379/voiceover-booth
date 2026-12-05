@@ -36,6 +36,9 @@ ol li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10
 ol li.now{border-color:var(--go)}ol li b{width:2em;flex:none}ol li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ol li em{font-style:normal;color:var(--go);flex:none}
 audio{width:100%}
+.tabs{display:flex;gap:8px}.tabs button{flex:1;min-height:52px;border-radius:12px;border:2px solid var(--line);background:transparent;color:var(--dim);font:inherit;font-size:18px;font-weight:700;cursor:pointer}
+.tabs button[aria-pressed=true]{border-color:var(--kid);color:var(--ink);background:var(--card)}
+.tabs button[data-g=mike][aria-pressed=true]{border-color:var(--dad)}
 #recv{position:fixed;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column;gap:14px;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 #recv .who{font-size:18px}#recv .rline{position:relative;flex:1;min-height:0;overflow:auto;font-size:clamp(26px,7.5vw,40px);line-height:1.3;overflow-wrap:anywhere}
 #recv .rt{font-variant-numeric:tabular-nums;font-size:22px;color:var(--rec);text-align:center}
@@ -53,6 +56,7 @@ audio{width:100%}
 </style></head><body>
 <main>
   <header><h1>Voice-Over Booth</h1><span class="count" id="count"></span></header>
+  <div class="tabs" id="tabs"><button type="button" data-g="mike">Mike&rsquo;s lines</button><button type="button" data-g="linnea">Linnea&rsquo;s lines</button></div>
   <div class="card" id="cur"></div>
   <button class="big go" id="big" type="button">RECORD</button>
   <div id="meter"><i></i></div>
@@ -85,18 +89,22 @@ const T=[
 ['NARRATOR','Family Bank. Real-world consequences in a safe place: your home, your account. Totally free.','7.5 sec'],
 ['FAST','Family Bank is a learning toy, not a real bank. No real money is held. Use first names or nicknames only. Side effects may include children doing dishes unprompted, sudden interest in interest, and the phrase "that’s not fair." Free and open source on GitHub.','15 sec, rattle it off like a drug ad']];
 const W=[[.8,4.6],[4.6,8.7],[10,13],[13.6,17.6],[18.8,21.4],[21.4,27],[28.2,31],[31.3,33.4],[33.9,35.6],[36.6,44.3],[44.9,59.6]];
+let grp=(()=>{try{return localStorage.getItem('vo-grp')||'mike'}catch(e){return 'mike'}})();
+const G=()=>T.map((t,k)=>k).filter(k=>(T[k][0]==='KID')===(grp==='linnea'));
 const $=id=>document.getElementById(id), esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let i=0, stream=null, rec=null, recLine=-1, lens=[], chunks=[], t0=0, tick=0, wake=null, ctx=null, an=null, state='idle';
+let i=null, stream=null, rec=null, recLine=-1, lens=[], chunks=[], t0=0, tick=0, wake=null, ctx=null, an=null, state='idle';
 const saved=JSON.parse((()=>{try{return localStorage.getItem('vo-takes')||'{}'}catch(e){return '{}'}})());  /* line index -> number of takes */
 const keep=()=>{try{localStorage.setItem('vo-takes',JSON.stringify(saved))}catch(e){}};
 const pad=n=>String(n).padStart(2,'0');
 function paint(){
+  const g=G(); if(i===null||!g.includes(i)) i=g[0]; const pos=g.indexOf(i);
+  [...$('tabs').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.g===grp));
   const [w,l,h]=T[i];
-  $('cur').innerHTML=`<div class="who ${w}">Line ${i+1} of ${T.length} &middot; ${w==='FAST'?'FAST VOICE':w}${saved[i]?' &middot; '+saved[i]+' take'+(saved[i]>1?'s':'')+' so far':''}</div><div class="line">${esc(l)}</div><div class="how">${esc(h)}</div><button class="watch" id="watch" type="button">&#9654; Watch this part (${(W[i][1]-W[i][0]).toFixed(1)} s)</button><video id="cvid" src="commercial.mp4" playsinline preload="metadata" hidden style="width:100%;border-radius:10px;margin-top:10px"></video>`;
+  $('cur').innerHTML=`<div class="who ${w}">Line ${i+1} &middot; ${pos+1} of ${g.length} &middot; ${w==='FAST'?'FAST VOICE':w}${saved[i]?' &middot; '+saved[i]+' take'+(saved[i]>1?'s':'')+' so far':''}</div><div class="line">${esc(l)}</div><div class="how">${esc(h)}</div><button class="watch" id="watch" type="button">&#9654; Watch this part (${(W[i][1]-W[i][0]).toFixed(1)} s)</button><video id="cvid" src="commercial.mp4" playsinline preload="metadata" hidden style="width:100%;border-radius:10px;margin-top:10px"></video>`;
   $('watch').onclick=()=>{ const v=$('cvid'); v.hidden=false; v.muted=false; v.currentTime=W[i][0]; v.play().catch(()=>{}); const end=W[i][1]; const stop=()=>{ if(v.currentTime>=end){ v.pause(); v.removeEventListener('timeupdate',stop); } }; v.addEventListener('timeupdate',stop); };
-  $('count').textContent=`${Object.keys(saved).length} of ${T.length} lines recorded`;
-  $('list').innerHTML=T.map(([w,l],k)=>`<li data-k="${k}" class="${k===i?'now':''}"><b>${k+1}</b><span>${esc(l)}</span>${saved[k]?'<em>&#10003; '+saved[k]+' take'+(saved[k]>1?'s':'')+'</em>':''}</li>`).join('');
-  $('prev').disabled=i===0||state!=='idle'; $('next').disabled=i===T.length-1||state!=='idle'; $('redo').disabled=state!=='idle'; $('redo').textContent=saved[i]?`Take ${saved[i]+1} of this line`:'Record this line';
+  $('count').textContent=`${g.filter(k=>saved[k]).length} of ${g.length} recorded`;
+  $('list').innerHTML=g.map(k=>[T[k][0],T[k][1],k]).map(([w,l,k])=>`<li data-k="${k}" class="${k===i?'now':''}"><b>${k+1}</b><span>${esc(l)}</span>${saved[k]?'<em>&#10003; '+saved[k]+' take'+(saved[k]>1?'s':'')+'</em>':''}</li>`).join('');
+  $('prev').disabled=pos===0||state!=='idle'; $('next').disabled=pos===g.length-1||state!=='idle'; $('tabs').querySelectorAll('button').forEach(b=>b.disabled=state!=='idle'); $('redo').disabled=state!=='idle'; $('redo').textContent=saved[i]?`Take ${saved[i]+1} of this line`:'Record this line';
   $('big').textContent=state==='rec'?'STOP':'RECORD'; $('big').className='big '+(state==='rec'?'stop':'go'); $('big').disabled=state==='count';
 }
 async function mic(){
@@ -131,11 +139,11 @@ function pauseTake(){
   if(state!=='rec') return;
   clearInterval(tick); $('meter').firstChild.style.width='0'; $('recv').hidden=true; $('rvid').pause();
   rec.pause(); lens.push((performance.now()-t0)/1000); state='paused';
-  const n=lens.length, last=i===T.length-1;
+  const n=lens.length, gg=G(), last=gg.indexOf(i)===gg.length-1;
   $('asaved').textContent=`\u2713 Take ${n} of line ${i+1} kept (${lens[n-1].toFixed(1)} s). Recording paused.`;
   $('aplay').hidden=true;
   $('anext').innerHTML=`Take ${n+1} of line ${i+1}`;
-  $('aredo').innerHTML=last?'Done &mdash; save line '+(i+1):`Done &mdash; save, go to line ${i+2}`;
+  $('aredo').innerHTML=last?'Done &mdash; save line '+(i+1):`Done &mdash; save, go to line ${gg[gg.indexOf(i)+1]+1}`;
   $('adone').textContent='Done \u2014 save, back to the list';
   $('after').hidden=false; paint();
 }
@@ -155,12 +163,13 @@ function closeLine(then){
   rec.stop();
 }
 $('anext').addEventListener('click',()=>{ $('after').hidden=true; start(); });
-$('aredo').addEventListener('click',()=>{ $('after').hidden=true; closeLine(()=>{ $('timer').textContent='0.0 s'; if(i<T.length-1){ i++; $('play').hidden=true; } paint(); window.scrollTo(0,0); }); });
+$('aredo').addEventListener('click',()=>{ $('after').hidden=true; closeLine(()=>{ $('timer').textContent='0.0 s'; { const g=G(), p=g.indexOf(i); if(p<g.length-1) i=g[p+1]; $('play').hidden=true; } paint(); window.scrollTo(0,0); }); });
 $('adone').addEventListener('click',()=>{ $('after').hidden=true; closeLine(()=>paint()); });
 $('rstop').addEventListener('click',pauseTake);
+$('tabs').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b||state!=='idle') return; grp=b.dataset.g; try{localStorage.setItem('vo-grp',grp)}catch(x){} i=null; $('play').hidden=true; $('timer').textContent='0.0 s'; paint(); });
 $('big').addEventListener('click',()=>{ if(state==='idle') start(); else if(state==='rec') pauseTake(); });
-$('prev').addEventListener('click',()=>{ if(i>0){i--; $('play').hidden=true; $('timer').textContent='0.0 s'; paint();} });
-$('next').addEventListener('click',()=>{ if(i<T.length-1){i++; $('play').hidden=true; $('timer').textContent='0.0 s'; paint();} });
+$('prev').addEventListener('click',()=>{ const g=G(),p=g.indexOf(i); if(p>0){i=g[p-1]; $('play').hidden=true; $('timer').textContent='0.0 s'; paint();} });
+$('next').addEventListener('click',()=>{ const g=G(),p=g.indexOf(i); if(p<g.length-1){i=g[p+1]; $('play').hidden=true; $('timer').textContent='0.0 s'; paint();} });
 $('redo').addEventListener('click',()=>{ $('play').hidden=true; start(); });
 $('list').addEventListener('click',e=>{ const li=e.target.closest('li'); if(li&&state==='idle'){ i=+li.dataset.k; $('play').hidden=true; paint(); } });
 paint();
