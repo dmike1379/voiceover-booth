@@ -40,6 +40,11 @@ audio{width:100%}
 #recv .who{font-size:18px}#recv .rline{flex:1;min-height:0;overflow:auto;font-size:clamp(26px,7.5vw,40px);line-height:1.3;overflow-wrap:anywhere}
 #recv .rt{font-variant-numeric:tabular-nums;font-size:22px;color:var(--rec);text-align:center}
 #recv .big{min-height:28vh;font-size:56px}
+#after{position:fixed;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column;justify-content:center;gap:16px;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#after .saved{text-align:center;color:var(--go);font-size:20px}
+#after .big{min-height:24vh;font-size:44px}
+#after .mid{min-height:72px;border-radius:16px;border:2px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:24px;font-weight:700;cursor:pointer}
+#after audio{margin:0}
 </style></head><body>
 <main>
   <header><h1>Voice-Over Booth</h1><span class="count" id="count"></span></header>
@@ -58,6 +63,7 @@ audio{width:100%}
   <p class="how">Each take saves to your phone's Downloads as take01.webm, take02.webm... A redo saves as take01_2.webm. When you're done, share the files to Google Drive for Claude.</p>
 </main>
 <div id="recv" hidden><div class="who" id="rwho"></div><div class="rline" id="rline"></div><div class="rt" id="rt">0.0 s</div><button class="big stop" id="rstop" type="button">STOP</button></div>
+<div id="after" hidden><div class="saved" id="asaved"></div><audio id="aplay" controls></audio><button class="big go" id="anext" type="button">Take 2 &rarr;</button><button class="mid" id="aredo" type="button">Redo take 1</button><button class="mid" id="adone" type="button">Done</button></div>
 <div id="cd" hidden></div>
 <script>
 {
@@ -113,10 +119,15 @@ function finish(){
   const url=URL.createObjectURL(blob); $('play').src=url; $('play').hidden=false;
   const a=document.createElement('a'); a.href=url; a.download=name; document.body.append(a); a.click(); a.remove();
   saved[i]=name.replace(/\.\w+$/,''); keep(); state='idle';
+  $('asaved').textContent=`✓ Saved ${name}`; $('aplay').src=url;
+  const last=i===T.length-1; $('anext').hidden=last; $('anext').innerHTML=`Take ${i+2} &rarr;`; $('aredo').textContent=`Redo take ${i+1}`; $('after').hidden=false;
   $('msg').textContent=`Saved ${name} (${((performance.now()-t0)/1000).toFixed(1)} s). Listen below, or Next.`;
   if(wake){ wake.release().catch(()=>{}); wake=null; }
   paint();
 }
+$('anext').addEventListener('click',()=>{ $('after').hidden=true; $('play').hidden=true; i++; $('timer').textContent='0.0 s'; paint(); start(); });
+$('aredo').addEventListener('click',()=>{ $('after').hidden=true; start(); });
+$('adone').addEventListener('click',()=>{ $('after').hidden=true; $('aplay').pause(); paint(); });
 $('rstop').addEventListener('click',()=>{ if(state==='rec') rec.stop(); });
 $('big').addEventListener('click',()=>{ if(state==='idle') start(); else if(state==='rec') rec.stop(); });
 $('prev').addEventListener('click',()=>{ if(i>0){i--; $('play').hidden=true; $('timer').textContent='0.0 s'; paint();} });
