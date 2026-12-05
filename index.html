@@ -36,6 +36,10 @@ ol li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10
 ol li.now{border-color:var(--go)}ol li b{width:2em;flex:none}ol li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ol li em{font-style:normal;color:var(--go);flex:none}
 audio{width:100%}
+#recv{position:fixed;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column;gap:14px;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#recv .who{font-size:18px}#recv .rline{flex:1;min-height:0;overflow:auto;font-size:clamp(26px,7.5vw,40px);line-height:1.3;overflow-wrap:anywhere}
+#recv .rt{font-variant-numeric:tabular-nums;font-size:22px;color:var(--rec);text-align:center}
+#recv .big{min-height:28vh;font-size:56px}
 </style></head><body>
 <main>
   <header><h1>Voice-Over Booth</h1><span class="count" id="count"></span></header>
@@ -53,6 +57,7 @@ audio{width:100%}
   <ol id="list"></ol>
   <p class="how">Each take saves to your phone's Downloads as take01.webm, take02.webm... A redo saves as take01_2.webm. When you're done, share the files to Google Drive for Claude.</p>
 </main>
+<div id="recv" hidden><div class="who" id="rwho"></div><div class="rline" id="rline"></div><div class="rt" id="rt">0.0 s</div><button class="big stop" id="rstop" type="button">STOP</button></div>
 <div id="cd" hidden></div>
 <script>
 {
@@ -92,16 +97,16 @@ async function start(){
   try{ await mic(); }catch(e){ $('msg').textContent='Microphone blocked. Allow it for this site in Chrome, then tap RECORD again.'; return; }
   if(ctx.state==='suspended') ctx.resume();
   try{ wake=await navigator.wakeLock.request('screen'); }catch(e){}
-  state='count'; paint(); const cd=$('cd'); cd.hidden=false;
+  state='count'; paint(); const [w0,l0]=T[i]; $('rwho').className='who '+w0; $('rwho').textContent=`Take ${i+1} · ${w0==='FAST'?'FAST VOICE':w0}`; $('rline').textContent=l0; $('rline').style.fontSize=l0.length>120?'clamp(22px,6.8vw,32px)':''; $('rt').textContent='get ready'; $('recv').hidden=false; const cd=$('cd'); cd.hidden=false;
   for(const n of [3,2,1]){ cd.textContent=n; await new Promise(r=>setTimeout(r,800)); }
   cd.hidden=true;
   const type=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
   chunks=[]; rec=new MediaRecorder(stream,type?{mimeType:type}:{}); rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
   rec.onstop=finish; rec.start(); t0=performance.now(); state='rec'; paint(); $('msg').textContent='Recording... tap STOP when done.';
-  tick=setInterval(()=>{ $('timer').textContent=((performance.now()-t0)/1000).toFixed(1)+' s'; level(); },80);
+  tick=setInterval(()=>{ const s=((performance.now()-t0)/1000).toFixed(1)+' s'; $('timer').textContent=s; $('rt').textContent='● REC '+s; level(); },80);
 }
 function finish(){
-  clearInterval(tick); $('meter').firstChild.style.width='0';
+  clearInterval(tick); $('meter').firstChild.style.width='0'; $('recv').hidden=true;
   const type=rec.mimeType||'audio/webm', ext=type.includes('mp4')?'m4a':'webm';
   const blob=new Blob(chunks,{type}); const n=(saved[i]?saved[i].split('_')[1]|0||1:0)+1;
   const name=`take${pad(i+1)}${n>1?'_'+n:''}.${ext}`;
@@ -112,6 +117,7 @@ function finish(){
   if(wake){ wake.release().catch(()=>{}); wake=null; }
   paint();
 }
+$('rstop').addEventListener('click',()=>{ if(state==='rec') rec.stop(); });
 $('big').addEventListener('click',()=>{ if(state==='idle') start(); else if(state==='rec') rec.stop(); });
 $('prev').addEventListener('click',()=>{ if(i>0){i--; $('play').hidden=true; $('timer').textContent='0.0 s'; paint();} });
 $('next').addEventListener('click',()=>{ if(i<T.length-1){i++; $('play').hidden=true; $('timer').textContent='0.0 s'; paint();} });
