@@ -6,6 +6,9 @@
 <style>
 :root{--bg:#121419;--card:#1c1f27;--ink:#f5f1e8;--dim:#9aa1ae;--line:#2c303b;--go:#22c55e;--rec:#ef4444;--nar:#fcd34d;--kid:#fdba74;--dad:#93c5fd;--fast:#d8b4fe}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{overflow-x:hidden}
+main>*,ol li,ol{min-width:0;max-width:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 40px max(14px,env(safe-area-inset-left))}
 main{max-width:640px;margin:0 auto;display:grid;gap:14px}
 header{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
