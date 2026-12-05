@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Voice-Over Booth</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+:root{--bg:#121419;--card:#1c1f27;--ink:#f5f1e8;--dim:#9aa1ae;--line:#2c303b;--go:#22c55e;--rec:#ef4444;--nar:#fcd34d;--kid:#fdba74;--dad:#93c5fd;--fast:#d8b4fe}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 40px max(14px,env(safe-area-inset-left))}
+main{max-width:640px;margin:0 auto;display:grid;gap:14px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+h1{font-size:22px;margin:0}
+.count{color:var(--dim);font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.who{font-weight:700;font-size:16px;letter-spacing:.02em}
+.line{font-size:28px;line-height:1.3;margin:8px 0 6px}
+.how{color:var(--dim);font-size:15px}
+.NARRATOR{color:var(--nar)}.KID{color:var(--kid)}.DAD{color:var(--dad)}.FAST{color:var(--fast)}
+.big{width:100%;min-height:150px;border:0;border-radius:22px;font:700 40px/1 inherit;font-family:inherit;color:#fff;cursor:pointer}
+.big.go{background:var(--go)}.big.stop{background:var(--rec);animation:pulse 1.2s infinite}
+.big:disabled{opacity:.45}
+@keyframes pulse{50%{filter:brightness(1.25)}}
+@media (prefers-reduced-motion:reduce){.big.stop{animation:none}}
+#cd{position:fixed;inset:0;background:rgba(10,10,14,.92);display:flex;align-items:center;justify-content:center;font-size:42vmin;font-weight:700;z-index:5}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row button{flex:1;min-height:52px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:17px;cursor:pointer}
+.row button:disabled{opacity:.4}
+#timer{font-variant-numeric:tabular-nums;font-size:22px;text-align:center;color:var(--dim)}
+#meter{height:10px;border-radius:5px;background:var(--line);overflow:hidden}#meter i{display:block;height:100%;width:0;background:var(--go);transition:width .08s}
+#msg{min-height:1.4em;color:var(--dim);font-size:15px;text-align:center}
+ol{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+ol li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid var(--line);font-size:15px;cursor:pointer}
+ol li.now{border-color:var(--go)}ol li b{width:2em;flex:none}ol li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ol li em{font-style:normal;color:var(--go);flex:none}
+audio{width:100%}
+</style></head><body>
+<main>
+  <header><h1>Voice-Over Booth</h1><span class="count" id="count"></span></header>
+  <div class="card" id="cur"></div>
+  <button class="big go" id="big" type="button">RECORD</button>
+  <div id="meter"><i></i></div>
+  <div id="timer">0.0 s</div>
+  <div id="msg">Tap RECORD. You get a 3-2-1, then talk. Tap STOP when the line is done.</div>
+  <audio id="play" controls hidden></audio>
+  <div class="row">
+    <button id="prev" type="button">&larr; Previous</button>
+    <button id="redo" type="button" disabled>Redo this take</button>
+    <button id="next" type="button">Next &rarr;</button>
+  </div>
+  <ol id="list"></ol>
+  <p class="how">Each take saves to your phone's Downloads as take01.webm, take02.webm... A redo saves as take01_2.webm. When you're done, share the files to Google Drive for Claude.</p>
+</main>
+<div id="cd" hidden></div>
+<script>
+{
+const T=[
+['NARRATOR','Do you suffer from bills? Taxes?','4 sec'],
+['NARRATOR','Being the only one in the house who knows what things cost?','4 sec'],
+['KID',"Dada, why can't I have that toy?",'3 sec, whiny'],
+['DAD',"Because you missed 5 chores last week. That's why.",'4 sec, deadpan'],
+['NARRATOR','Ask your family about Family Bank.','2.5 sec'],
+['NARRATOR','Chores earn it. Skipping chores costs it. Saving grows it.','5.5 sec, one beat per sentence'],
+['NARRATOR','Taxes are due! Oh boy, kids!','3 sec, cheerful'],
+['KID','This is so unfair.','2 sec'],
+['DAD','I know.','1.5 sec, sympathetic'],
+['NARRATOR','Family Bank. Real-world consequences in a safe place: your home, your account. Totally free.','7.5 sec'],
+['FAST','Family Bank is a learning toy, not a real bank. No real money is held. Use first names or nicknames only. Side effects may include children doing dishes unprompted, sudden interest in interest, and the phrase "that’s not fair." Free and open source on GitHub.','15 sec, rattle it off like a drug ad']];
+const $=id=>document.getElementById(id), esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let i=0, stream=null, rec=null, chunks=[], t0=0, tick=0, wake=null, ctx=null, an=null, state='idle';
+const saved=JSON.parse((()=>{try{return localStorage.getItem('vo-saved')||'{}'}catch(e){return '{}'}})());
+const keep=()=>{try{localStorage.setItem('vo-saved',JSON.stringify(saved))}catch(e){}};
+const pad=n=>String(n).padStart(2,'0');
+function paint(){
+  const [w,l,h]=T[i];
+  $('cur').innerHTML=`<div class="who ${w}">Take ${i+1} &middot; ${w==='FAST'?'FAST VOICE':w}</div><div class="line">${esc(l)}</div><div class="how">${esc(h)}</div>`;
+  $('count').textContent=`${Object.keys(saved).length} of ${T.length} saved`;
+  $('list').innerHTML=T.map(([w,l],k)=>`<li data-k="${k}" class="${k===i?'now':''}"><b>${k+1}</b><span>${esc(l)}</span>${saved[k]?'<em>&#10003; '+saved[k]+'</em>':''}</li>`).join('');
+  $('prev').disabled=i===0||state!=='idle'; $('next').disabled=i===T.length-1||state!=='idle'; $('redo').disabled=!saved[i]||state!=='idle';
+  $('big').textContent=state==='rec'?'STOP':'RECORD'; $('big').className='big '+(state==='rec'?'stop':'go'); $('big').disabled=state==='count';
+}
+async function mic(){
+  if(stream) return stream;
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  ctx=new (window.AudioContext||window.webkitAudioContext)(); an=ctx.createAnalyser(); an.fftSize=512; ctx.createMediaStreamSource(stream).connect(an);
+  return stream;
+}
+function level(){ if(!an) return; const d=new Uint8Array(an.fftSize); an.getByteTimeDomainData(d); let m=0; for(const v of d) m=Math.max(m,Math.abs(v-128)); $('meter').firstChild.style.width=Math.min(100,m/1.28)+'%'; }
+async function start(){
+  try{ await mic(); }catch(e){ $('msg').textContent='Microphone blocked. Allow it for this site in Chrome, then tap RECORD again.'; return; }
+  if(ctx.state==='suspended') ctx.resume();
+  try{ wake=await navigator.wakeLock.request('screen'); }catch(e){}
+  state='count'; paint(); const cd=$('cd'); cd.hidden=false;
+  for(const n of [3,2,1]){ cd.textContent=n; await new Promise(r=>setTimeout(r,800)); }
+  cd.hidden=true;
+  const type=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
+  chunks=[]; rec=new MediaRecorder(stream,type?{mimeType:type}:{}); rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  rec.onstop=finish; rec.start(); t0=performance.now(); state='rec'; paint(); $('msg').textContent='Recording... tap STOP when done.';
+  tick=setInterval(()=>{ $('timer').textContent=((performance.now()-t0)/1000).toFixed(1)+' s'; level(); },80);
+}
+function finish(){
+  clearInterval(tick); $('meter').firstChild.style.width='0';
+  const type=rec.mimeType||'audio/webm', ext=type.includes('mp4')?'m4a':'webm';
+  const blob=new Blob(chunks,{type}); const n=(saved[i]?saved[i].split('_')[1]|0||1:0)+1;
+  const name=`take${pad(i+1)}${n>1?'_'+n:''}.${ext}`;
+  const url=URL.createObjectURL(blob); $('play').src=url; $('play').hidden=false;
+  const a=document.createElement('a'); a.href=url; a.download=name; document.body.append(a); a.click(); a.remove();
+  saved[i]=name.replace(/\.\w+$/,''); keep(); state='idle';
+  $('msg').textContent=`Saved ${name} (${((performance.now()-t0)/1000).toFixed(1)} s). Listen below, or Next.`;
+  if(wake){ wake.release().catch(()=>{}); wake=null; }
+  paint();
+}
+$('big').addEventListener('click',()=>{ if(state==='idle') start(); else if(state==='rec') rec.stop(); });
+$('prev').addEventListener('click',()=>{ if(i>0){i--; $('play').hidden=true; $('timer').textContent='0.0 s'; paint();} });
+$('next').addEventListener('click',()=>{ if(i<T.length-1){i++; $('play').hidden=true; $('timer').textContent='0.0 s'; paint();} });
+$('redo').addEventListener('click',()=>{ $('play').hidden=true; start(); });
+$('list').addEventListener('click',e=>{ const li=e.target.closest('li'); if(li&&state==='idle'){ i=+li.dataset.k; $('play').hidden=true; paint(); } });
+paint();
+}
+</script>
+</body></html>
