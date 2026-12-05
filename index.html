@@ -39,7 +39,11 @@ audio{width:100%}
 #recv{position:fixed;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column;gap:14px;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 #recv .who{font-size:18px}#recv .rline{flex:1;min-height:0;overflow:auto;font-size:clamp(26px,7.5vw,40px);line-height:1.3;overflow-wrap:anywhere}
 #recv .rt{font-variant-numeric:tabular-nums;font-size:22px;color:var(--rec);text-align:center}
-#recv .big{min-height:28vh;font-size:56px}
+#recv .big{min-height:22vh;font-size:56px}
+#rvid{width:100%;aspect-ratio:16/9;max-height:30vh;background:#000;border-radius:12px;object-fit:contain}
+#tbar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}#tbar i{display:block;height:100%;width:0;background:var(--nar)}
+#tbar.over i{background:var(--rec)}
+.watch{min-height:48px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:16px;cursor:pointer;margin-top:10px;padding:0 14px}
 #after{position:fixed;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column;justify-content:center;gap:16px;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 #after .saved{text-align:center;color:var(--go);font-size:20px}
 #after .big{min-height:24vh;font-size:44px}
@@ -62,7 +66,7 @@ audio{width:100%}
   <ol id="list"></ol>
   <p class="how">Each take saves to your phone's Downloads as take01.webm, take02.webm... A redo saves as take01_2.webm. When you're done, share the files to Google Drive for Claude.</p>
 </main>
-<div id="recv" hidden><div class="who" id="rwho"></div><div class="rline" id="rline"></div><div class="rt" id="rt">0.0 s</div><button class="big stop" id="rstop" type="button">STOP</button></div>
+<div id="recv" hidden><video id="rvid" src="commercial.mp4" muted playsinline preload="auto"></video><div class="who" id="rwho"></div><div class="rline" id="rline"></div><div id="tbar"><i></i></div><div class="rt" id="rt">0.0 s</div><button class="big stop" id="rstop" type="button">STOP</button></div>
 <div id="after" hidden><div class="saved" id="asaved"></div><audio id="aplay" controls></audio><button class="big go" id="anext" type="button">Take 2 &rarr;</button><button class="mid" id="aredo" type="button">Redo take 1</button><button class="mid" id="adone" type="button">Done</button></div>
 <div id="cd" hidden></div>
 <script>
@@ -79,6 +83,7 @@ const T=[
 ['DAD','I know.','1.5 sec, sympathetic'],
 ['NARRATOR','Family Bank. Real-world consequences in a safe place: your home, your account. Totally free.','7.5 sec'],
 ['FAST','Family Bank is a learning toy, not a real bank. No real money is held. Use first names or nicknames only. Side effects may include children doing dishes unprompted, sudden interest in interest, and the phrase "that’s not fair." Free and open source on GitHub.','15 sec, rattle it off like a drug ad']];
+const W=[[.8,4.6],[4.6,8.7],[10,13],[13.6,17.6],[18.8,21.4],[21.4,27],[28.2,31],[31.3,33.4],[33.9,35.6],[36.6,44.3],[44.9,59.6]];
 const $=id=>document.getElementById(id), esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let i=0, stream=null, rec=null, chunks=[], t0=0, tick=0, wake=null, ctx=null, an=null, state='idle';
 const saved=JSON.parse((()=>{try{return localStorage.getItem('vo-saved')||'{}'}catch(e){return '{}'}})());
@@ -86,7 +91,8 @@ const keep=()=>{try{localStorage.setItem('vo-saved',JSON.stringify(saved))}catch
 const pad=n=>String(n).padStart(2,'0');
 function paint(){
   const [w,l,h]=T[i];
-  $('cur').innerHTML=`<div class="who ${w}">Take ${i+1} &middot; ${w==='FAST'?'FAST VOICE':w}</div><div class="line">${esc(l)}</div><div class="how">${esc(h)}</div>`;
+  $('cur').innerHTML=`<div class="who ${w}">Take ${i+1} &middot; ${w==='FAST'?'FAST VOICE':w}</div><div class="line">${esc(l)}</div><div class="how">${esc(h)}</div><button class="watch" id="watch" type="button">&#9654; Watch this part (${(W[i][1]-W[i][0]).toFixed(1)} s)</button><video id="cvid" src="commercial.mp4" playsinline preload="metadata" hidden style="width:100%;border-radius:10px;margin-top:10px"></video>`;
+  $('watch').onclick=()=>{ const v=$('cvid'); v.hidden=false; v.muted=false; v.currentTime=W[i][0]; v.play().catch(()=>{}); const end=W[i][1]; const stop=()=>{ if(v.currentTime>=end){ v.pause(); v.removeEventListener('timeupdate',stop); } }; v.addEventListener('timeupdate',stop); };
   $('count').textContent=`${Object.keys(saved).length} of ${T.length} saved`;
   $('list').innerHTML=T.map(([w,l],k)=>`<li data-k="${k}" class="${k===i?'now':''}"><b>${k+1}</b><span>${esc(l)}</span>${saved[k]?'<em>&#10003; '+saved[k]+'</em>':''}</li>`).join('');
   $('prev').disabled=i===0||state!=='idle'; $('next').disabled=i===T.length-1||state!=='idle'; $('redo').disabled=!saved[i]||state!=='idle';
@@ -103,16 +109,16 @@ async function start(){
   try{ await mic(); }catch(e){ $('msg').textContent='Microphone blocked. Allow it for this site in Chrome, then tap RECORD again.'; return; }
   if(ctx.state==='suspended') ctx.resume();
   try{ wake=await navigator.wakeLock.request('screen'); }catch(e){}
-  state='count'; paint(); const [w0,l0]=T[i]; $('rwho').className='who '+w0; $('rwho').textContent=`Take ${i+1} · ${w0==='FAST'?'FAST VOICE':w0}`; $('rline').textContent=l0; $('rline').style.fontSize=l0.length>120?'clamp(22px,6.8vw,32px)':''; $('rt').textContent='get ready'; $('recv').hidden=false; const cd=$('cd'); cd.hidden=false;
+  state='count'; paint(); const [w0,l0]=T[i]; $('rwho').className='who '+w0; $('rwho').textContent=`Take ${i+1} · ${w0==='FAST'?'FAST VOICE':w0}`; $('rline').textContent=l0; $('rline').style.fontSize=l0.length>120?'clamp(22px,6.8vw,32px)':''; $('rt').textContent='get ready'; $('recv').hidden=false; const rv=$('rvid'); rv.pause(); try{ rv.currentTime=W[i][0]; }catch(e){} $('tbar').className=''; $('tbar').firstChild.style.width='0'; const cd=$('cd'); cd.hidden=false;
   for(const n of [3,2,1]){ cd.textContent=n; await new Promise(r=>setTimeout(r,800)); }
   cd.hidden=true;
   const type=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
   chunks=[]; rec=new MediaRecorder(stream,type?{mimeType:type}:{}); rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-  rec.onstop=finish; rec.start(); t0=performance.now(); state='rec'; paint(); $('msg').textContent='Recording... tap STOP when done.';
-  tick=setInterval(()=>{ const s=((performance.now()-t0)/1000).toFixed(1)+' s'; $('timer').textContent=s; $('rt').textContent='● REC '+s; level(); },80);
+  rec.onstop=finish; rec.start(); t0=performance.now(); { const rv=$('rvid'), end=W[i][1]; rv.currentTime=W[i][0]; rv.play().catch(()=>{}); rv.ontimeupdate=()=>{ if(rv.currentTime>=end) rv.pause(); }; } state='rec'; paint(); $('msg').textContent='Recording... tap STOP when done.';
+  tick=setInterval(()=>{ const el=(performance.now()-t0)/1000, tgt=W[i][1]-W[i][0], s=el.toFixed(1)+' s'; $('timer').textContent=s; $('rt').textContent='● REC '+s+'  /  target '+tgt.toFixed(1)+' s'; $('tbar').firstChild.style.width=Math.min(100,el/tgt*100)+'%'; $('tbar').className=el>tgt+0.5?'over':''; level(); },80);
 }
 function finish(){
-  clearInterval(tick); $('meter').firstChild.style.width='0'; $('recv').hidden=true;
+  clearInterval(tick); $('meter').firstChild.style.width='0'; $('recv').hidden=true; $('rvid').pause();
   const type=rec.mimeType||'audio/webm', ext=type.includes('mp4')?'m4a':'webm';
   const blob=new Blob(chunks,{type}); const n=(saved[i]?saved[i].split('_')[1]|0||1:0)+1;
   const name=`take${pad(i+1)}${n>1?'_'+n:''}.${ext}`;
